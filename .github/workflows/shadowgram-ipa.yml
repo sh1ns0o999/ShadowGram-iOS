@@ -1,0 +1,96 @@
+name: Build ShadowGram IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      use_sample_api:
+        description: Use upstream sample API credentials for test builds only
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shadowgram-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 360
+    steps:
+      - name: Checkout source and dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select required Xcode
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+          sudo xcode-select -s "/Applications/Xcode_${version}.app/Contents/Developer"
+          xcodebuild -version
+          uname -m
+          df -h .
+
+      - name: Configure Telegram API for sideloading
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          USE_SAMPLE_API: ${{ inputs.use_sample_api }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          # The upstream dummy provisioning profiles match these identifiers.
+          # The installation tool re-signs the resulting IPA with the user's account.
+          config = json.loads(Path('build-system/appstore-configuration.json').read_text())
+          if os.environ['USE_SAMPLE_API'] != 'true':
+              api_id = os.environ.get('TELEGRAM_API_ID', '')
+              api_hash = os.environ.get('TELEGRAM_API_HASH', '')
+              if not re.fullmatch(r'[1-9][0-9]*', api_id) or not re.fullmatch(r'[a-fA-F0-9]{32}', api_hash):
+                  raise SystemExit('Set TELEGRAM_API_ID and TELEGRAM_API_HASH repository secrets before building.')
+              config.update(api_id=api_id, api_hash=api_hash)
+          config.update(is_appstore_build='false', appstore_id='0', premium_iap_product_id='', enable_siri=False, enable_icloud=False)
+          Path('build-system/ghostgram-configuration.json').write_text(json.dumps(config))
+          PY
+
+      - name: Configure build and apply dependency patches
+        run: |
+          build-system/GGXcodeConfig.sh
+          GG_PATCHES_ONLY=1 build-system/GGBuild.sh
+
+      - name: Build VLESS core
+        run: |
+          go version
+          Ghostgram/Features/Vless/Core/build-core.sh
+
+      - name: Import dummy signing certificate
+        run: python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+
+      - name: Build release IPA
+        run: |
+          set -euo pipefail
+          python3 -u build-system/Make/Make.py --overrideXcodeVersion \
+            build \
+            --configurationPath build-system/ghostgram-configuration.json \
+            --codesigningInformationPath build-system/fake-codesigning \
+            --configuration release_arm64 \
+            --buildNumber="$GITHUB_RUN_NUMBER"
+          mkdir -p build-output/ipa
+          cp bazel-bin/Telegram/Telegram.ipa build-output/ipa/ShadowGram.ipa
+          python3 -m zipfile -t build-output/ipa/ShadowGram.ipa
+
+      - name: Upload IPA for sideloading
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShadowGram-IPA
+          path: build-output/ipa/ShadowGram.ipa
+          if-no-files-found: error
+          retention-days: 7
