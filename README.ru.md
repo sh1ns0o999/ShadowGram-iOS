@@ -1,5 +1,7 @@
 # Ghostgram
 
+Этот репозиторий — форк ShadowGram. [Настройка и сборка ShadowGram для iOS](SHADOWGRAM.md).
+
 [English](README.md) · **Русский**
 
 Ghostgram — неофициальный клиент Telegram для iOS. Он собран на официальном исходном коде

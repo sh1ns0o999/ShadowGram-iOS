@@ -8922,7 +8922,7 @@ public enum GGStrings {
     }
 
     public enum Menu {
-        /// Ghostgram
+        /// ShadowGram
         public static var title: Swift.String {
             return GGLocalization.shared.string("menu.title")
         }
