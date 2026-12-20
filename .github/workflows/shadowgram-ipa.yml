@@ -66,6 +66,12 @@ jobs:
           build-system/GGXcodeConfig.sh
           GG_PATCHES_ONLY=1 build-system/GGBuild.sh
 
+      - name: Install Go for VLESS core
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: Ghostgram/Features/Vless/Core/go/go.mod
+          cache: false
+
       - name: Build VLESS core
         run: |
           go version
