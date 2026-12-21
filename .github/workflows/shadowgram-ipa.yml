@@ -87,6 +87,7 @@ jobs:
             build \
             --configurationPath build-system/ghostgram-configuration.json \
             --codesigningInformationPath build-system/fake-codesigning \
+            --disableProvisioningProfiles \
             --configuration release_arm64 \
             --buildNumber="$GITHUB_RUN_NUMBER"
           mkdir -p build-output/ipa
